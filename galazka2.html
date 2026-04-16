@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TaskMaster Pro | Twój Organizer</title>
+    <style>
+        :root {
+    --primary: #4a90e2;
+    --secondary: #2c3e50;
+    --success: #27ae60;
+    --danger: #e74c3c;
+    --bg: #f4f7f6;
+}
+
+body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background-color: var(--bg);
+    display: flex;
+    justify-content: center;
+    padding: 40px 20px;
+}
+
+.container {
+    background: white;
+    width: 100%;
+    max-width: 500px;
+    padding: 30px;
+    border-radius: 12px;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+}
+
+header h1 { margin: 0; color: var(--secondary); }
+header h1 span { color: var(--primary); }
+
+form { display: flex; gap: 10px; margin: 25px 0; }
+
+input, select, button {
+    padding: 10px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+}
+
+input { flex-grow: 1; }
+
+button#add-btn {
+    background: var(--primary);
+    color: white;
+    border: none;
+    cursor: pointer;
+    transition: 0.3s;
+}
+
+.filter-section {
+    display: flex;
+    justify-content: center;
+    gap: 5px;
+    margin-bottom: 20px;
+}
+
+.filter-btn {
+    background: #eee;
+    border: none;
+    padding: 5px 15px;
+    cursor: pointer;
+    border-radius: 20px;
+    font-size: 0.8rem;
+}
+
+.filter-btn.active {
+    background: var(--secondary);
+    color: white;
+}
+
+ul { list-style: none; padding: 0; }
+
+.task-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px;
+    border-bottom: 1px solid #eee;
+    animation: fadeIn 0.3s ease;
+}
+
+.task-item.completed span {
+    text-decoration: line-through;
+    color: #888;
+}
+
+.priority-high { border-left: 5px solid var(--danger); }
+.priority-medium { border-left: 5px solid orange; }
+.priority-low { border-left: 5px solid var(--success); }
+
+.delete-btn {
+    background: none;
+    border: none;
+    color: var(--danger);
+    cursor: pointer;
+    font-weight: bold;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>LISTA Z PRIORYTETEM<span></span></h1>
+            <p>Zarządzaj swoimi zadaniami efektywnie</p>
+        </header>
+
+        <section class="form-section">
+            <form id="task-form">
+                <input type="text" id="task-input" placeholder="Co masz do zrobienia?" required>
+                <select id="task-priority">
+                    <option value="low">Niski priorytet</option>
+                    <option value="medium" selected>Średni priorytet</option>
+                    <option value="high">Wysoki priorytet</option>
+                </select>
+                <button type="submit" id="add-btn">Dodaj</button>
+            </form>
+        </section>
+
+        <section class="filter-section">
+            <button class="filter-btn active" data-filter="all">Wszystkie</button>
+            <button class="filter-btn" data-filter="active">W trakcie</button>
+            <button class="filter-btn" data-filter="completed">Zakończone</button>
+        </section>
+
+        <ul id="task-list">
+            </ul>
+
+        <div id="stats">
+            <p>Pozostało zadań: <span id="active-count">0</span></p>
+        </div>
+    </div>
+    <script >
+       
+class Task {
+    constructor(id, text, priority, completed = false) {
+        this.id = id;
+        this.text = text;
+        this.priority = priority;
+        this.completed = completed;
+    }
+}
+
+
+class TaskApp {
+    constructor() {
+        this.tasks = JSON.parse(localStorage.getItem('tasks')) || [];
+        this.filter = 'all';
+
+       
+        this.form = document.getElementById('task-form');
+        this.input = document.getElementById('task-input');
+        this.prioritySelect = document.getElementById('task-priority');
+        this.taskList = document.getElementById('task-list');
+        this.activeCount = document.getElementById('active-count');
+        this.filterBtns = document.querySelectorAll('.filter-btn');
+
+        this.init();
+    }
+
+    init() {
+       
+        this.form.addEventListener('submit', (e) => this.addTask(e));
+        
+        this.filterBtns.forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                this.filterBtns.forEach(b => b.classList.remove('active'));
+                e.target.classList.add('active');
+                this.filter = e.target.dataset.filter;
+                this.render();
+            });
+        });
+
+        this.render();
+    }
+
+    addTask(e) {
+        e.preventDefault();
+        const text = this.input.value.trim();
+        const priority = this.prioritySelect.value;
+
+        if (text === '') return;
+
+        const newTask = new Task(Date.now(), text, priority);
+        this.tasks.push(newTask);
+        
+        this.saveAndRender();
+        this.input.value = '';
+    }
+
+    deleteTask(id) {
+        this.tasks = this.tasks.filter(t => t.id !== id);
+        this.saveAndRender();
+    }
+
+    toggleTask(id) {
+        this.tasks = this.tasks.map(t => 
+            t.id === id ? { ...t, completed: !t.completed } : t
+        );
+        this.saveAndRender();
+    }
+
+    saveAndRender() {
+        localStorage.setItem('tasks', JSON.stringify(this.tasks));
+        this.render();
+    }
+
+   
+    render() {
+        this.taskList.innerHTML = '';
+        
+        let filteredTasks = this.tasks;
+        if (this.filter === 'active') filteredTasks = this.tasks.filter(t => !t.completed);
+        if (this.filter === 'completed') filteredTasks = this.tasks.filter(t => t.completed);
+
+        filteredTasks.forEach(task => {
+            const li = document.createElement('li'); 
+            li.className = `task-item priority-${task.priority} ${task.completed ? 'completed' : ''}`;
+            
+            li.innerHTML = `
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <input type="checkbox" ${task.completed ? 'checked' : ''}>
+                    <span>${task.text}</span>
+                </div>
+                <button class="delete-btn">Usuń</button>
+            `;
+
+           
+            li.querySelector('input').addEventListener('change', () => this.toggleTask(task.id));
+            li.querySelector('.delete-btn').addEventListener('click', () => this.deleteTask(task.id));
+
+            this.taskList.appendChild(li);
+        });
+
+       
+        const count = this.tasks.filter(t => !t.completed).length;
+        this.activeCount.innerText = count;
+    }
+}
+
+
+new TaskApp();
+    </script>
+</body>
+</html>
